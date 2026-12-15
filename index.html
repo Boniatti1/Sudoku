@@ -1,0 +1,526 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sudoku por Grafos</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      color: #172033;
+      background: #f3f6fb;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 32px 16px;
+    }
+
+    main {
+      width: min(100%, 620px);
+      margin: 0 auto;
+      padding: 28px;
+      border: 1px solid #dce3ee;
+      border-radius: 16px;
+      background: #fff;
+      box-shadow: 0 12px 32px rgb(23 32 51 / 8%);
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      text-align: center;
+    }
+
+    .intro,
+    .graph-note {
+      color: #526078;
+      line-height: 1.5;
+    }
+
+    .intro {
+      margin: 0 0 22px;
+      text-align: center;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: end;
+      justify-content: center;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    label {
+      display: grid;
+      gap: 5px;
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+
+    input,
+    button {
+      min-height: 42px;
+      border: 1px solid #c8d2e0;
+      border-radius: 8px;
+      font: inherit;
+    }
+
+    input {
+      width: 110px;
+      padding: 8px 10px;
+    }
+
+    button {
+      padding: 8px 14px;
+      border-color: #2558c7;
+      color: white;
+      background: #2558c7;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: #1948ab;
+    }
+
+    button:disabled {
+      cursor: not-allowed;
+      opacity: 0.6;
+    }
+
+    button:focus-visible,
+    input:focus-visible {
+      outline: 3px solid #8bb5ff;
+      outline-offset: 2px;
+    }
+
+    .board-wrap {
+      width: min(100%, 450px);
+      margin: 0 auto;
+    }
+
+    table {
+      width: 100%;
+      table-layout: fixed;
+      border: 3px solid #172033;
+      border-collapse: collapse;
+    }
+
+    td {
+      width: 11.11%;
+      aspect-ratio: 1;
+      border: 1px solid #aeb9ca;
+      text-align: center;
+      font-size: clamp(1rem, 5vw, 1.55rem);
+    }
+
+    td.box-right {
+      border-right: 3px solid #172033;
+    }
+
+    tr.box-bottom td {
+      border-bottom: 3px solid #172033;
+    }
+
+    td.given {
+      color: #172033;
+      font-weight: 750;
+      background: #edf2fa;
+    }
+
+    td.solved {
+      color: #1458bb;
+      font-weight: 650;
+      background: #e9f3ff;
+    }
+
+    td.trying {
+      color: #8a4b00;
+      font-weight: 750;
+      background: #fff0c2;
+      box-shadow: inset 0 0 0 3px #e6a700;
+    }
+
+    td.backtracking {
+      color: #a61b1b;
+      font-weight: 750;
+      background: #ffe2e2;
+      box-shadow: inset 0 0 0 3px #d92d20;
+    }
+
+    #status {
+      min-height: 1.5em;
+      margin: 16px 0 8px;
+      text-align: center;
+      font-weight: 600;
+    }
+
+    .legend {
+      display: flex;
+      justify-content: center;
+      gap: 18px;
+      color: #526078;
+      font-size: 0.9rem;
+    }
+
+    .legend strong {
+      color: #172033;
+    }
+
+    .legend .solved-label {
+      color: #1458bb;
+    }
+
+    .legend .trying-label {
+      color: #8a4b00;
+    }
+
+    .legend .backtracking-label {
+      color: #a61b1b;
+    }
+
+    .graph-note {
+      margin: 22px 0 0;
+      padding-top: 16px;
+      border-top: 1px solid #e1e7f0;
+      font-size: 0.9rem;
+    }
+
+    @media (max-width: 480px) {
+      body {
+        padding: 14px 8px;
+      }
+
+      main {
+        padding: 20px 12px;
+      }
+
+      .controls {
+        align-items: stretch;
+      }
+
+      .controls button {
+        flex: 1 1 40%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Sudoku por Grafos</h1>
+    <p class="intro">Gere um tabuleiro e resolva-o com busca em profundidade (DFS).</p>
+
+    <section class="controls" aria-label="Controles do Sudoku">
+      <label for="clue-count">
+        Quantidade de pistas
+        <input id="clue-count" type="number" min="17" max="81" value="30">
+      </label>
+      <button id="generate" type="button">Novo tabuleiro</button>
+      <button id="solve" type="button">Animar resolução</button>
+      <button id="skip-animation" type="button" hidden>Concluir agora</button>
+      <label class="speed-control" for="step-delay">
+        Intervalo entre passos
+        <input id="step-delay" type="range" min="10" max="300" step="10" value="120">
+        <output id="step-delay-label" for="step-delay">120 ms</output>
+      </label>
+    </section>
+
+    <div class="board-wrap">
+      <table aria-label="Tabuleiro de Sudoku">
+        <tbody id="board"></tbody>
+      </table>
+    </div>
+    <p id="status" role="status" aria-live="polite"></p>
+    <div class="legend" aria-label="Legenda">
+      <span><strong>Escuro:</strong> pistas</span>
+      <span><strong class="trying-label">Amarelo:</strong> tentativa</span>
+      <span><strong class="backtracking-label">Vermelho:</strong> retrocesso</span>
+      <span><strong class="solved-label">Azul:</strong> solução</span>
+    </div>
+
+    <p class="graph-note">
+      Cada célula é um vértice e os números de 1 a 9 são as cores. Células na
+      mesma linha, coluna ou região 3 × 3 são ligadas por arestas e não podem
+      receber a mesma cor.
+    </p>
+  </main>
+
+  <script>
+    "use strict";
+
+    const SIZE = 9;
+    const COLORS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+    const boardElement = document.getElementById("board");
+    const clueCountElement = document.getElementById("clue-count");
+    const statusElement = document.getElementById("status");
+    const generateButton = document.getElementById("generate");
+    const solveButton = document.getElementById("solve");
+    const skipAnimationButton = document.getElementById("skip-animation");
+    const stepDelayElement = document.getElementById("step-delay");
+    const stepDelayLabel = document.getElementById("step-delay-label");
+    const conflictGraph = buildConflictGraph();
+    let puzzle = [];
+    let givenCells = new Set();
+    let animationSkipped = false;
+
+    function buildConflictGraph() {
+      return Array.from({ length: SIZE * SIZE }, (_, cell) => {
+        const row = Math.floor(cell / SIZE);
+        const column = cell % SIZE;
+        const neighbors = [];
+
+        for (let other = 0; other < SIZE * SIZE; other += 1) {
+          if (other === cell) {
+            continue;
+          }
+
+          const otherRow = Math.floor(other / SIZE);
+          const otherColumn = other % SIZE;
+          const sameBox = Math.floor(row / 3) === Math.floor(otherRow / 3)
+            && Math.floor(column / 3) === Math.floor(otherColumn / 3);
+
+          if (row === otherRow || column === otherColumn || sameBox) {
+            neighbors.push(other);
+          }
+        }
+
+        return neighbors;
+      });
+    }
+
+    function shuffled(values) {
+      const result = values.slice();
+      for (let index = result.length - 1; index > 0; index -= 1) {
+        const swapIndex = Math.floor(Math.random() * (index + 1));
+        [result[index], result[swapIndex]] = [result[swapIndex], result[index]];
+      }
+      return result;
+    }
+
+    function createSolvedBoard() {
+      const rows = shuffled([0, 1, 2]).flatMap((band) =>
+        shuffled([0, 1, 2]).map((offset) => band * 3 + offset));
+      const columns = shuffled([0, 1, 2]).flatMap((stack) =>
+        shuffled([0, 1, 2]).map((offset) => stack * 3 + offset));
+      const colors = shuffled(COLORS);
+
+      return rows.map((row) =>
+        columns.map((column) =>
+          colors[(row * 3 + Math.floor(row / 3) + column) % SIZE]));
+    }
+
+    function generatePuzzle() {
+      const clueCount = Number(clueCountElement.value);
+      if (!Number.isInteger(clueCount) || clueCount < 17 || clueCount > 81) {
+        statusElement.textContent = "Informe uma quantidade de pistas entre 17 e 81.";
+        return;
+      }
+
+      const solution = createSolvedBoard();
+      const clueIndices = new Set(shuffled(
+        Array.from({ length: SIZE * SIZE }, (_, index) => index)
+      ).slice(0, clueCount));
+
+      puzzle = solution.map((row, rowIndex) =>
+        row.map((value, columnIndex) => {
+          const cell = rowIndex * SIZE + columnIndex;
+          return clueIndices.has(cell) ? value : 0;
+        }));
+      givenCells = clueIndices;
+      renderBoard(puzzle);
+      statusElement.textContent = `Novo tabuleiro gerado com ${clueCount} pistas.`;
+    }
+
+    function candidatesFor(board, cell) {
+      const usedColors = new Set(
+        conflictGraph[cell].map((neighbor) =>
+          board[Math.floor(neighbor / SIZE)][neighbor % SIZE])
+        .filter((value) => value !== 0)
+      );
+      return COLORS.filter((color) => !usedColors.has(color));
+    }
+
+    function cluesAreConsistent(board) {
+      for (let cell = 0; cell < SIZE * SIZE; cell += 1) {
+        const row = Math.floor(cell / SIZE);
+        const column = cell % SIZE;
+        const color = board[row][column];
+        if (color === 0) {
+          continue;
+        }
+
+        if (conflictGraph[cell].some((neighbor) => {
+          const neighborRow = Math.floor(neighbor / SIZE);
+          const neighborColumn = neighbor % SIZE;
+          return neighbor > cell && board[neighborRow][neighborColumn] === color;
+        })) {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    async function showAnimationStep(stats) {
+      if (animationSkipped) {
+        return;
+      }
+      const startTime = performance.now();
+      await new Promise((resolve) => {
+        window.setTimeout(resolve, Number(stepDelayElement.value));
+      });
+      stats.animationMilliseconds += performance.now() - startTime;
+    }
+
+    async function solveWithDfs(board, stats) {
+      let selectedCell = -1;
+      let selectedCandidates = null;
+
+      for (let cell = 0; cell < SIZE * SIZE; cell += 1) {
+        const row = Math.floor(cell / SIZE);
+        const column = cell % SIZE;
+        if (board[row][column] !== 0) {
+          continue;
+        }
+
+        const candidates = candidatesFor(board, cell);
+        if (candidates.length === 0) {
+          return false;
+        }
+
+        if (selectedCandidates === null || candidates.length < selectedCandidates.length) {
+          selectedCell = cell;
+          selectedCandidates = candidates;
+          if (candidates.length === 1) {
+            break;
+          }
+        }
+      }
+
+      if (selectedCell === -1) {
+        return true;
+      }
+
+      const row = Math.floor(selectedCell / SIZE);
+      const column = selectedCell % SIZE;
+      for (const color of selectedCandidates) {
+        stats.attempts += 1;
+        board[row][column] = color;
+        if (!animationSkipped) {
+          renderBoard(board, { cell: selectedCell, phase: "trying" });
+          statusElement.textContent =
+            `Tentativa ${stats.attempts}: cor ${color} na linha ${row + 1}, coluna ${column + 1}.`;
+          await showAnimationStep(stats);
+        }
+
+        if (await solveWithDfs(board, stats)) {
+          return true;
+        }
+        board[row][column] = 0;
+        if (!animationSkipped) {
+          renderBoard(board, { cell: selectedCell, value: color, phase: "backtracking" });
+          statusElement.textContent =
+            `Retrocesso: removendo ${color} da linha ${row + 1}, coluna ${column + 1}.`;
+          await showAnimationStep(stats);
+        }
+      }
+      return false;
+    }
+
+    function renderBoard(board, activeStep = null) {
+      boardElement.replaceChildren();
+
+      for (let row = 0; row < SIZE; row += 1) {
+        const tableRow = document.createElement("tr");
+        if (row === 2 || row === 5) {
+          tableRow.classList.add("box-bottom");
+        }
+
+        for (let column = 0; column < SIZE; column += 1) {
+          const cellIndex = row * SIZE + column;
+          const tableCell = document.createElement("td");
+          const isActiveCell = activeStep !== null && activeStep.cell === cellIndex;
+          const value = isActiveCell && activeStep.value !== undefined
+            ? activeStep.value
+            : board[row][column];
+          const cellText = document.createElement("span");
+
+          if (column === 2 || column === 5) {
+            tableCell.classList.add("box-right");
+          }
+          if (value !== 0) {
+            cellText.textContent = String(value);
+            if (isActiveCell) {
+              tableCell.classList.add(activeStep.phase);
+            } else {
+              tableCell.classList.add(givenCells.has(cellIndex) ? "given" : "solved");
+            }
+          }
+          tableCell.setAttribute(
+            "aria-label",
+            isActiveCell
+              ? `Linha ${row + 1}, coluna ${column + 1}: tentativa ${value}`
+              : `Linha ${row + 1}, coluna ${column + 1}: ${value || "vazia"}`
+          );
+          tableCell.append(cellText);
+          tableRow.append(tableCell);
+        }
+        boardElement.append(tableRow);
+      }
+    }
+
+    async function solvePuzzle() {
+      if (puzzle.length === 0) {
+        statusElement.textContent = "Gere um tabuleiro antes de resolver.";
+        return;
+      }
+      if (!cluesAreConsistent(puzzle)) {
+        statusElement.textContent = "As pistas do tabuleiro são inconsistentes.";
+        return;
+      }
+
+      const solution = puzzle.map((row) => row.slice());
+      const stats = { attempts: 0, animationMilliseconds: 0 };
+      const startTime = performance.now();
+      animationSkipped = false;
+      generateButton.disabled = true;
+      solveButton.disabled = true;
+      skipAnimationButton.hidden = false;
+      const solved = await solveWithDfs(solution, stats);
+      const elapsedMilliseconds = performance.now() - startTime;
+      generateButton.disabled = false;
+      solveButton.disabled = false;
+      skipAnimationButton.hidden = true;
+
+      if (!solved) {
+        statusElement.textContent = "Não foi encontrada uma solução para este tabuleiro.";
+        return;
+      }
+
+      renderBoard(solution);
+      const searchMilliseconds = Math.max(
+        0,
+        elapsedMilliseconds - stats.animationMilliseconds
+      );
+      statusElement.textContent =
+        `Sudoku resolvido em ${searchMilliseconds.toFixed(2)} ms de busca, após ${stats.attempts} tentativas.`;
+    }
+
+    generateButton.addEventListener("click", generatePuzzle);
+    solveButton.addEventListener("click", solvePuzzle);
+    skipAnimationButton.addEventListener("click", () => {
+      animationSkipped = true;
+      skipAnimationButton.hidden = true;
+      statusElement.textContent = "Animação acelerada; concluindo a busca...";
+    });
+    stepDelayElement.addEventListener("input", () => {
+      stepDelayLabel.textContent = `${stepDelayElement.value} ms`;
+    });
+    generatePuzzle();
+  </script>
+</body>
+</html>

@@ -213,7 +213,7 @@
 <body>
   <main>
     <h1>Sudoku por Grafos</h1>
-    <p class="intro">Gere um tabuleiro e resolva-o com busca em profundidade (DFS).</p>
+    <p class="intro">Gere um tabuleiro e resolva-o com coloração gulosa (DSATUR).</p>
 
     <section class="controls" aria-label="Controles do Sudoku">
       <label for="clue-count">
@@ -238,7 +238,7 @@
     <p id="status" role="status" aria-live="polite"></p>
     <div class="legend" aria-label="Legenda">
       <span><strong>Escuro:</strong> pistas</span>
-      <span><strong class="trying-label">Amarelo:</strong> tentativa</span>
+      <span><strong class="trying-label">Amarelo:</strong> atribuição</span>
       <span><strong class="backtracking-label">Vermelho:</strong> retrocesso</span>
       <span><strong class="solved-label">Azul:</strong> solução</span>
     </div>
@@ -376,9 +376,11 @@
       stats.animationMilliseconds += performance.now() - startTime;
     }
 
-    async function solveWithDfs(board, stats) {
+    async function solveWithGreedyBacktracking(board, stats) {
       let selectedCell = -1;
       let selectedCandidates = null;
+      let selectedSaturation = -1;
+      let selectedUncoloredDegree = -1;
 
       for (let cell = 0; cell < SIZE * SIZE; cell += 1) {
         const row = Math.floor(cell / SIZE);
@@ -392,12 +394,29 @@
           return false;
         }
 
-        if (selectedCandidates === null || candidates.length < selectedCandidates.length) {
+        const neighborColors = new Set(
+          conflictGraph[cell]
+            .map((neighbor) => board[Math.floor(neighbor / SIZE)][neighbor % SIZE])
+            .filter((value) => value !== 0)
+        );
+        const uncoloredDegree = conflictGraph[cell].filter((neighbor) =>
+          board[Math.floor(neighbor / SIZE)][neighbor % SIZE] === 0
+        ).length;
+
+        if (
+          neighborColors.size > selectedSaturation ||
+          (neighborColors.size === selectedSaturation &&
+            selectedCandidates !== null &&
+            candidates.length < selectedCandidates.length) ||
+          (neighborColors.size === selectedSaturation &&
+            selectedCandidates !== null &&
+            candidates.length === selectedCandidates.length &&
+            uncoloredDegree > selectedUncoloredDegree)
+        ) {
           selectedCell = cell;
           selectedCandidates = candidates;
-          if (candidates.length === 1) {
-            break;
-          }
+          selectedSaturation = neighborColors.size;
+          selectedUncoloredDegree = uncoloredDegree;
         }
       }
 
@@ -410,6 +429,7 @@
       for (const color of selectedCandidates) {
         stats.attempts += 1;
         board[row][column] = color;
+
         if (!animationSkipped) {
           renderBoard(board, { cell: selectedCell, phase: "trying" });
           statusElement.textContent =
@@ -417,9 +437,10 @@
           await showAnimationStep(stats);
         }
 
-        if (await solveWithDfs(board, stats)) {
+        if (await solveWithGreedyBacktracking(board, stats)) {
           return true;
         }
+
         board[row][column] = 0;
         if (!animationSkipped) {
           renderBoard(board, { cell: selectedCell, value: color, phase: "backtracking" });
@@ -463,7 +484,7 @@
           tableCell.setAttribute(
             "aria-label",
             isActiveCell
-              ? `Linha ${row + 1}, coluna ${column + 1}: tentativa ${value}`
+              ? `Linha ${row + 1}, coluna ${column + 1}: cor atribuída ${value}`
               : `Linha ${row + 1}, coluna ${column + 1}: ${value || "vazia"}`
           );
           tableCell.append(cellText);
@@ -490,14 +511,15 @@
       generateButton.disabled = true;
       solveButton.disabled = true;
       skipAnimationButton.hidden = false;
-      const solved = await solveWithDfs(solution, stats);
+      const solved = await solveWithGreedyBacktracking(solution, stats);
       const elapsedMilliseconds = performance.now() - startTime;
       generateButton.disabled = false;
       solveButton.disabled = false;
       skipAnimationButton.hidden = true;
 
       if (!solved) {
-        statusElement.textContent = "Não foi encontrada uma solução para este tabuleiro.";
+        statusElement.textContent =
+          "Não foi encontrada uma solução para este tabuleiro.";
         return;
       }
 
@@ -507,7 +529,7 @@
         elapsedMilliseconds - stats.animationMilliseconds
       );
       statusElement.textContent =
-        `Sudoku resolvido em ${searchMilliseconds.toFixed(2)} ms de busca, após ${stats.attempts} tentativas.`;
+        `Sudoku resolvido em ${searchMilliseconds.toFixed(2)} ms de coloração, após ${stats.attempts} atribuições.`;
     }
 
     generateButton.addEventListener("click", generatePuzzle);
@@ -515,7 +537,7 @@
     skipAnimationButton.addEventListener("click", () => {
       animationSkipped = true;
       skipAnimationButton.hidden = true;
-      statusElement.textContent = "Animação acelerada; concluindo a busca...";
+      statusElement.textContent = "Animação acelerada; concluindo a coloração...";
     });
     stepDelayElement.addEventListener("input", () => {
       stepDelayLabel.textContent = `${stepDelayElement.value} ms`;
